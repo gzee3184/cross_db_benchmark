@@ -4,12 +4,14 @@ Comparison across external SOTA paradigms and the unified CrossDB pipeline evalu
 
 ## 1. Paradigm & SOTA Comparison ($N=1,210$)
 
-| System / Paradigm | Strategy Description | Total Queries (N) | Correct Queries | Execution Accuracy (EXC) | Official EXF1 | Mean Latency (s) | Total Benchmark Time | Mean Total Tokens | Efficiency Profile |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---|
-| **SQL Pivot** | Natural Language $\to$ SQL Sketch $\to$ MQL Pipeline | 1,210 | 115 | **9.50%** | 0.0691 | 4.8s | ~1.6 hours | Context Overflow* | Relational SQL bottleneck; 771 queries exceeded context cap during translation |
-| **MAC-MQL** (Multi-Agent Modular) | Zero-shot Selector $\to$ Decomposer $\to$ Execution Refiner | 1,210 | 182 | **15.04%** | 0.1650 | 78.7s (28s clean) | ~26.4 hours | 6,765 tokens | Multi-turn agent decomposition with heavy reasoning overhead |
-| **Ours (CrossDB TEND)** | Intermediate Representation (IR) compilation to MongoDB pipelines | 1,210 | 390 | **32.23%** | **0.3290** | 21.7s | ~7.3 hours | 7,664 tokens (7,136 in / 528 out) | High-throughput dual-candidate pipeline with execution-gated retry |
-| **SAG (Official Reference)** | Schema-as-Data Grounding with dynamic execution repair | 1,210 | 452 | **37.36%** | **0.3800** | ~22.0s | ~7.4 hours | 7,136 tokens | Native NoSQL schema grounding preserving document nesting |
+| System | TEND Dev EXC ($N=1,210$) | EXF1 | Latency / Query | Total Benchmark Time | Total Tokens / Query | Efficiency Profile |
+|---|---:|---:|---:|---:|---:|---|
+| **DAIL-MQL** (ICDE'24 adapt.) | **5.29%** (64 / 1,210) | 0.0604 | 28.56s | ~9.6 hours | 2,460 tokens | Direct single-turn synthesis; severe document schema mismatch |
+| **DIN-MQL** (NeurIPS'23 adapt.) | **5.21%** (63 / 1,210) | 0.0575 | 39.62s | ~13.3 hours | 4,518 tokens | 4-stage decomposed reasoning; procedural array unwind errors |
+| **SQL Pivot** (Relational sketch) | **9.50%** (115 / 1,210) | 0.0691 | 4.8s | ~1.6 hours | Context cap* | Relational SQL bottleneck; 771 queries exceeded context cap |
+| **MAC-MQL** (COLING'24 adapt.) | **15.04%** (182 / 1,210) | 0.1650 | 78.7s | ~26.4 hours | 6,765 tokens | Multi-agent reasoning overhead; cascading intermediate stage errors |
+| **Ours** (CrossDB TEND) | **32.23%** (390 / 1,210) | **0.3290** | 21.7s | ~7.3 hours | 7,664 tokens | High-throughput dual-candidate compiled pipeline with execution gate |
+| **SAG** (Official Reference) | **37.36%** (452 / 1,210) | **0.3800** | 22.0s | ~7.4 hours | 7,136 tokens | Native NoSQL schema grounding preserving document nesting |
 
 *\*SQL Pivot suffered 771 context overflow aborts where the relational schema and sketch expansion exceeded the 8k context window.*
 
@@ -19,20 +21,20 @@ Comparison across external SOTA paradigms and the unified CrossDB pipeline evalu
 
 Evaluated on the full 11 official TEND MongoDB benchmark databases:
 
-| Database | Total Queries (N) | Correct Queries | Execution Accuracy (EXC) | Official EXF1 | Mean Latency (s) | Mean Total Tokens |
-|---|---:|---:|---:|---:|---:|---:|
-| **card_games** | 110 | 50 | **45.45%** | 0.4658 | 18.3s | 6,984 |
-| **financial** | 110 | 47 | **43.10%** | 0.4512 | 25.2s | 15,453 |
-| **california_schools** | 110 | 44 | **41.10%** | 0.4201 | 24.0s | 10,624 |
-| **student_club** | 110 | 41 | **37.30%** | 0.3520 | 19.4s | 6,427 |
-| **toxicology** | 110 | 39 | **35.45%** | 0.2980 | 21.3s | 6,558 |
-| **codebase_community** | 110 | 34 | **30.91%** | 0.2450 | 20.3s | 5,582 |
-| **formula_1** | 110 | 32 | **29.09%** | 0.2930 | 24.4s | 9,107 |
-| **debit_card_specializing** | 110 | 30 | **27.27%** | 0.2180 | 20.9s | 4,886 |
-| **superhero** | 110 | 26 | **23.64%** | 0.1780 | 23.3s | 6,428 |
-| **thrombosis_prediction** | 110 | 25 | **22.73%** | 0.1720 | 19.4s | 6,002 |
-| **european_football_2** | 110 | 22 | **20.00%** | 0.1500 | 24.9s | 6,258 |
-| **Overall TEND Stack** | **1,210** | **390** | **32.23%** | **0.3290** | **21.7s** | **7,664** |
+| Database | TEND Dev EXC ($N=110$) | EXF1 | Latency / Query | Total Tokens / Query |
+|---|---:|---:|---:|---:|
+| `card_games` | **45.45%** (50 / 110) | 0.4658 | 18.3s | 6,984 |
+| `financial` | **43.10%** (47 / 110) | 0.4512 | 25.2s | 15,453 |
+| `california_schools` | **41.10%** (44 / 110) | 0.4201 | 24.0s | 10,624 |
+| `student_club` | **37.30%** (41 / 110) | 0.3520 | 19.4s | 6,427 |
+| `toxicology` | **35.45%** (39 / 110) | 0.2980 | 21.3s | 6,558 |
+| `codebase_community` | **30.91%** (34 / 110) | 0.2450 | 20.3s | 5,582 |
+| `formula_1` | **29.09%** (32 / 110) | 0.2930 | 24.4s | 9,107 |
+| `debit_card_specializing` | **27.27%** (30 / 110) | 0.2180 | 20.9s | 4,886 |
+| `superhero` | **23.64%** (26 / 110) | 0.1780 | 23.3s | 6,428 |
+| `thrombosis_prediction` | **22.73%** (25 / 110) | 0.1720 | 19.4s | 6,002 |
+| `european_football_2` | **20.00%** (22 / 110) | 0.1500 | 24.9s | 6,258 |
+| **Overall TEND Dev Set** | **32.23%** (390 / 1,210) | **0.3290** | **21.7s** | **7,664** |
 
 ---
 
@@ -40,14 +42,14 @@ Evaluated on the full 11 official TEND MongoDB benchmark databases:
 
 Query retention rate across sequential stages of the document aggregation engine:
 
-| Funnel Stage | Successful Queries | Retention (%) | Failure Mode |
-|---|---:|---:|---|
-| **1. Input Questions** | 1,210 | 100.00% | Initial natural language questions and schema hints |
-| **2. Schema / Collection Discovery** | 1,199 | 99.10% | Collection retrieval mismatch (11 queries missed correct collection) |
-| **3. Valid IR Compilation** | 1,210 | 100.00% | Intermediate Representation syntax or pipeline translation failure (0 queries) |
-| **4. Live MongoDB Execution** | 1,154 | 95.37% | Runtime aggregation exceptions (56 queries; e.g. `$size` on missing fields) |
-| **5. Non-Empty Result Filter** | 1,085 | 89.67% | Semantically over-constrained queries returning 0 documents (69 queries) |
-| **6. Official Set-Equality EXC** | **390** | **32.23%** | Scored correct against ground truth MongoDB collection outputs |
+| Funnel Stage | Retention Rate | Failure Mode |
+|---|---:|---|
+| **1. Input Questions** | 100.00% (1,210 / 1,210) | Initial natural language questions and schema hints |
+| **2. Schema / Collection Discovery** | 99.10% (1,199 / 1,210) | Collection retrieval mismatch (11 queries missed correct collection) |
+| **3. Valid IR Compilation** | 100.00% (1,210 / 1,210) | Intermediate Representation syntax or pipeline translation failure (0 queries) |
+| **4. Live MongoDB Execution** | 95.37% (1,154 / 1,210) | Runtime aggregation exceptions (56 queries; e.g. `$size` on missing fields) |
+| **5. Non-Empty Result Filter** | 89.67% (1,085 / 1,210) | Semantically over-constrained queries returning 0 documents (69 queries) |
+| **6. Official Set-Equality EXC** | **32.23%** (390 / 1,210) | Scored correct against ground truth MongoDB collection outputs |
 
 ---
 
@@ -55,15 +57,15 @@ Query retention rate across sequential stages of the document aggregation engine
 
 Detailed categorization from full-population diagnostic inspection:
 
-| Outcome Category | Count | Share (%) | Root Cause Summary |
-|---|---:|---:|---|
-| **`correct`** | 390 | 32.23% | Exact set match with ground-truth documents |
-| **`value_mismatch`** | 672 | 55.54% | Nested literal distortion or grouping granularity errors (67.6% with correct collection) |
-| **`empty_result`** | 69 | 5.70% | Valid pipeline syntax that produced empty row/doc sets |
-| **`execution_error`** | 56 | 4.63% | Runtime MQL syntax/operator errors (22% caused by `$size` on non-arrays) |
-| **`gold_unscorable`** | 12 | 0.99% | Ground-truth reference pipeline failed MongoDB execution |
-| **`row_superset`** | 6 | 0.50% | Returned all expected documents plus unconstrained extra rows |
-| **`row_subset`** | 5 | 0.41% | Returned valid subset of expected documents missing edge matches |
+| Outcome Category | Share ($N=1,210$) | Root Cause Summary |
+|---|---:|---|
+| **`correct`** | **32.23%** (390 / 1,210) | Exact set match with ground-truth documents |
+| **`value_mismatch`** | **55.54%** (672 / 1,210) | Nested literal distortion or grouping granularity errors (67.6% with correct collection) |
+| **`empty_result`** | **5.70%** (69 / 1,210) | Valid pipeline syntax that produced empty row/doc sets |
+| **`execution_error`** | **4.63%** (56 / 1,210) | Runtime MQL syntax/operator errors (22% caused by `$size` on non-arrays) |
+| **`gold_unscorable`** | **0.99%** (12 / 1,210) | Ground-truth reference pipeline failed MongoDB execution |
+| **`row_superset`** | **0.50%** (6 / 1,210) | Returned all expected documents plus unconstrained extra rows |
+| **`row_subset`** | **0.41%** (5 / 1,210) | Returned valid subset of expected documents missing edge matches |
 
 ---
 

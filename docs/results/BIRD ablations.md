@@ -15,17 +15,17 @@
 
 ## End-to-End Generation & Architectural Ablations ($N=1,534$)
 
-| Ablation Configuration | Evaluated $N$ | Execution Accuracy (EX) | Execution Crashes | Latency / Query | Architectural Finding |
-|---|---:|---:|---:|---:|---|
-| **Full Pipeline (Shipped Reference)** | 1,534 | **64.67%** (992 / 1,534) | 23 (1.50%) | 23.9s | Canonical multi-candidate compiled baseline |
-| **No Value Catalog (`--no-values`)** | 1,533 | **52.77%** (809 / 1,533) | 215 (14.02%) | 23.5s | Loss of value statistics distorts column-literal alignment (-11.90pp) |
-| **No Knowledge Graph (`--no-kg`)** | 1,533 | **51.34%** (787 / 1,533) | 243 (15.85%) | 23.8s | Schema retrieval starvation drops multi-table join recall (-13.33pp) |
-| **No Adaptive Depth (`--no-adaptive`)** | 1,534 | **54.37%** (834 / 1,534) | 284 (18.51%) | 241.3s | Fixed exploration depth limits candidate discovery in complex schemas (-10.30pp) |
-| **Direct SQL (No IR) (`--no-ir`)** | 1,534 | **50.33%** (772 / 1,534) | 388 (25.29%) | 152.7s | Direct SQL generation without structured IR induces severe syntax collapse (-14.34pp) |
-| **No Lexical Overlap (`--no-lexical`)** | 1,534 | **47.26%** (725 / 1,534) | 365 (23.79%) | 198.2s | Disabling lexical matching impedes exact-match table and column identification (-17.41pp) |
-| **No Refinement Loop (`--no-refine`)** | 1,534 | **46.81%** (718 / 1,534) | 355 (23.14%) | 147.7s | Disabling execution feedback prevents recovery from schema and runtime errors (-17.86pp) |
-| **No Multi-Hop (`--no-multi-hop`)** | 1,534 | **46.48%** (713 / 1,534) | 383 (24.97%) | 197.6s | Restricting schema expansion to direct links starves multi-table relational joins (-18.19pp) |
-| **No Dense Embedding (`--no-embedding`)** | 1,534 | **45.57%** (699 / 1,534) | 410 (26.73%) | 196.3s | Dense embedding removal causes catastrophic candidate recall failure (-19.10pp) |
-| **Single-Candidate Base (`--single-candidate`)** | 1,534 | **46.94%** (720 / 1,534) | 366 (23.86%) | 188.3s | Disabling dual arbitration causes -17.73pp accuracy loss vs full reference |
-| **Compound Knockout (`--no-values --no-multi-hop --no-lexical`)** | 1,534 | *Aborted* | — | — | Run cancelled to free GPU compute |
-| **Ungated Refinement (`--ungated`)** | 1,534 | *Offloaded* | — | — | Unconditionally forced multi-turn refinement (remote Blackwell RTX 6000 sweep) |
+| Ablation Configuration | BIRD Dev EX | Execution Crashes | Latency / Query | Architectural Finding |
+|---|---:|---:|---:|---|
+| **Full Pipeline (Shipped Reference)** | **64.67%** (992 / 1,534) | 23 (1.50%) | 23.9s | Canonical multi-candidate compiled baseline |
+| **No Value Catalog (`--no-values`)** | **52.77%** (809 / 1,533) | 215 (14.02%) | 23.5s | Loss of value statistics distorts column-literal alignment (-11.90pp) |
+| **No Knowledge Graph (`--no-kg`)** | **51.34%** (787 / 1,533) | 243 (15.85%) | 23.8s | Schema retrieval starvation drops multi-table join recall (-13.33pp) |
+| **No Adaptive Depth (`--no-adaptive`)** | **54.37%** (834 / 1,534) | 284 (18.51%) | 241.3s | Fixed exploration depth limits candidate discovery in complex schemas (-10.30pp) |
+| **Direct SQL (No IR) (`--no-ir`)** | **50.33%** (772 / 1,534) | 388 (25.29%) | 152.7s | Direct SQL generation without structured IR induces severe syntax collapse (-14.34pp) |
+| **No Lexical Overlap (`--no-lexical`)** | **47.26%** (725 / 1,534) | 365 (23.79%) | 198.2s | Disabling lexical matching impedes exact-match table and column identification (-17.41pp) |
+| **No Refinement Loop (`--no-refine`)** | **46.81%** (718 / 1,534) | 355 (23.14%) | 147.7s | Disabling execution feedback prevents recovery from schema and runtime errors (-17.86pp) |
+| **No Multi-Hop (`--no-multi-hop`)** | **46.48%** (713 / 1,534) | 383 (24.97%) | 197.6s | Restricting schema expansion to direct links starves multi-table relational joins (-18.19pp) |
+| **No Dense Embedding (`--no-embedding`)** | **45.57%** (699 / 1,534) | 410 (26.73%) | 196.3s | Dense embedding removal causes catastrophic candidate recall failure (-19.10pp) |
+| **Single-Candidate Base (`--single-candidate`)** | **46.94%** (720 / 1,534) | 366 (23.86%) | 188.3s | Disabling dual arbitration causes -17.73pp accuracy loss vs full reference |
+| **Compound Knockout (`--no-values --no-multi-hop --no-lexical`)** | **40.62%** (171 / 421) | 121 (28.74%) | 35.8s | Simultaneous knockout of value statistics, graph hops, and lexical match causes extreme crash rate |
+| **Ungated Refinement (`--ungated`)** | *Offloaded* | — | — | Unconditionally forced multi-turn refinement (remote Blackwell RTX 6000 sweep) |
