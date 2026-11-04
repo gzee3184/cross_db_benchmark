@@ -17,7 +17,9 @@
 
 | Ablation Configuration | BIRD Dev EX | Execution Crashes | Latency / Query | Architectural Finding |
 |---|---:|---:|---:|---|
-| **Full Pipeline (Shipped Reference)** | **64.67%** (992 / 1,534) | 23 (1.50%) | 23.9s | Canonical multi-candidate compiled baseline |
+| **Full Pipeline (Shipped Reference)** | **64.67%** (992 / 1,534) | 23 (1.50%) | 23.9s | Canonical multi-candidate compiled baseline (Qwen3.6-27B) |
+| **Backbone: Older Qwen2.5-Coder** | **37.81%** (580 / 1,534) | 99 (6.45%) | 39.97s | Generational model ablation; open-weight Coder-32B baseline on Machine 2 (-26.86pp) |
+| **Backbone: Frontier Qwen3.8-27B** | **53.32%** (818 / 1,534) | 57 (3.72%) | 165.31s | Long reasoning chain overhead; verbose clause generation (-11.35pp vs 3.6) |
 | **No Value Catalog (`--no-values`)** | **52.77%** (809 / 1,533) | 215 (14.02%) | 23.5s | Loss of value statistics distorts column-literal alignment (-11.90pp) |
 | **No Knowledge Graph (`--no-kg`)** | **51.34%** (787 / 1,533) | 243 (15.85%) | 23.8s | Schema retrieval starvation drops multi-table join recall (-13.33pp) |
 | **No Adaptive Depth (`--no-adaptive`)** | **54.37%** (834 / 1,534) | 284 (18.51%) | 241.3s | Fixed exploration depth limits candidate discovery in complex schemas (-10.30pp) |

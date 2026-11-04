@@ -61,6 +61,15 @@ Full development benchmark evaluated using headless sandboxed Claude Code (`clau
 - **Timeouts / Missing Predictions**: 141 queries (9.19%) exceeded execution limits or turn caps (primarily on large databases such as `financial` and `thrombosis_prediction` where exploratory queries without indexed filters stalled).
 - **Latency & Turn Overhead**: Average latency was **59.3s** per query with **5.7 interactive tool turns**, compared to **23.9s** for the single-pass compiled pipeline.
 
+### 2.4 CHESS Benchmark Subset Comparison ($N=1,315$)
+Evaluating Claude Code across the exact 1,315-query subset defined by the CHESS benchmark (`sota_comparison/chess/bird_test_chess.json`):
+- **Claude Code Agent EX**: **47.22%** (621 / 1,315)
+- **Timeouts / Missing SQL**: 129 queries (9.81%)
+- **Runtime Syntax Crashes**: 0 (0.00%)
+- **Mean Latency**: 60.3s / query
+- **Mean Interactive Turns**: 5.7 turns
+- **Comparative Context**: While the full multi-agent CHESS framework achieves **54.43% EX** (835 / 1,534), it requires **5,595.9s (~93 minutes)** and **182,424 tokens** per query. Sandboxed Claude Code delivers 86.8% of CHESS's accuracy at **92.8x lower latency** (60.3s vs. 5,595.9s). Our compiled pipeline outperforms both systems (**64.67% EX** on BIRD) at **23.90s** per query.
+
 ---
 
 ## 3. Backbone Model Comparison: Older vs. Newer Qwen on Our Pipeline ($N=1,534$)
@@ -96,4 +105,43 @@ Comparison of our latest compiled pipeline running across two generations of ope
 | `thrombosis_prediction` | 34.36% (56 / 163) | **50.31%** (82 / 163) | +15.95pp | 40.8s | 33.2s |
 | `toxicology` | 36.55% (53 / 145) | **60.00%** (87 / 145) | +23.45pp | 45.9s | 25.6s |
 | **Overall Dev Set** | **37.81%** (580 / 1,534) | **64.67%** (992 / 1,534) | **+26.86pp** | **39.97s** | **23.90s** |
+
+---
+
+## 4. Frontier Generational Evaluation: Qwen 3.8 27B FP8 on BIRD ($N=1,534$)
+
+Full development benchmark evaluated on the frontier open-weight reasoning model `Qwen/Qwen3.8-27B-FP8` served by local SGLang on GPU 0.
+
+### 4.1 Overall Performance & Difficulty Stratification
+
+| Difficulty Class | Evaluated (N) | Correct | Execution Accuracy (EX) | Mean Latency (s) | Qwen3.6-27B EX | Delta vs Qwen3.6 |
+|---|---:|---:|---:|---:|---:|---:|
+| **Simple** | 925 | 550 | **59.46%** | 155.34s | 70.59% | -11.13pp |
+| **Moderate** | 464 | 206 | **44.40%** | 173.55s | 57.11% | -12.71pp |
+| **Challenging** | 145 | 62 | **42.76%** | 202.55s | 51.03% | -8.27pp |
+| **Overall Dev Set** | **1,534** | **818** | **53.32%** | **165.31s** | **64.67%** | **-11.35pp** |
+
+### 4.2 Performance by Database
+
+| Database | Evaluated (N) | Correct | Execution Accuracy (EX) | Mean Latency (s) | Qwen3.6-27B EX | Delta vs Qwen3.6 |
+|---|---:|---:|---:|---:|---:|---:|
+| `california_schools` | 89 | 45 | **50.56%** | 157.72s | 64.04% | -13.48pp |
+| `card_games` | 191 | 84 | **43.98%** | 160.42s | 63.35% | -19.37pp |
+| `codebase_community` | 186 | 104 | **55.91%** | 161.94s | 69.35% | -13.44pp |
+| `debit_card_specializing` | 64 | 33 | **51.56%** | 161.20s | 56.25% | -4.69pp |
+| `european_football_2` | 129 | 76 | **58.91%** | 173.13s | 68.22% | -9.31pp |
+| `financial` | 106 | 48 | **45.28%** | 209.65s | 57.55% | -12.27pp |
+| `formula_1` | 174 | 68 | **39.08%** | 165.95s | 64.37% | -25.29pp |
+| `student_club` | 158 | 104 | **65.82%** | 149.21s | 73.42% | -7.60pp |
+| `superhero` | 129 | 90 | **69.77%** | 136.92s | 79.84% | -10.07pp |
+| `thrombosis_prediction` | 163 | 87 | **53.37%** | 172.28s | 50.31% | +3.06pp |
+| `toxicology` | 145 | 79 | **54.48%** | 177.41s | 60.00% | -5.52pp |
+| **Overall Benchmark Total** | **1,534** | **818** | **53.32%** | **165.31s** | **64.67%** | **-11.35pp** |
+
+### 4.3 Efficiency & Reasoning Token Expenditure
+- **Execution Crashes**: 57 queries (3.72%), compared to 23 (1.50%) on Qwen3.6 and 99 (6.45%) on Qwen2.5-Coder.
+- **LLM Invocations**: 4,419 calls.
+- **Token Usage**: 1,633,830 input tokens, 7,818,431 output tokens (mean 5,097 output tokens/query).
+- **Latency Inflation**: 165.31s / query (mean benchmark runtime ~70.5 hours), a 6.9x latency expansion compared to Qwen3.6 (23.90s / query).
+- **Analysis**: Qwen3.8's test-time reasoning loops produce lengthy internal reflections. While helpful in general code synthesis, Text-to-SQL requires exact column projection and join cardinality alignment. The extended output tokens introduced over-complicated WHERE conditions and unneeded nested subqueries that failed strict set-equality execution checks.
 

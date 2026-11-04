@@ -53,7 +53,8 @@ Evaluated across the full official BIRD development benchmark ($N=1,534$):
 
 | Ablation Configuration | BIRD Dev EX | Execution Crashes | Latency / Query | Architectural Finding |
 |---|---:|---:|---:|---|
-| **Full Pipeline (Shipped Reference)** | **64.67%** (992 / 1,534) | 23 (1.50%) | 23.9s | Canonical multi-candidate compiled baseline |
+| **Full Pipeline (Shipped Reference)** | **64.67%** (992 / 1,534) | 23 (1.50%) | 23.9s | Canonical multi-candidate compiled baseline (Qwen3.6-27B) |
+| **Backbone: Older Qwen2.5-Coder** | **37.81%** (580 / 1,534) | 99 (6.45%) | 39.97s | Generational model ablation; open-weight Coder-32B baseline on Machine 2 (-26.86pp) |
 | **No Value Catalog (`--no-values`)** | **52.77%** (809 / 1,533) | 215 (14.02%) | 23.5s | Loss of value statistics distorts column-literal alignment (-11.90pp) |
 | **No Knowledge Graph (`--no-kg`)** | **51.34%** (787 / 1,533) | 243 (15.85%) | 23.8s | Schema retrieval starvation drops multi-table join recall (-13.33pp) |
 | **No Adaptive Depth (`--no-adaptive`)** | **54.37%** (834 / 1,534) | 284 (18.51%) | 241.3s | Fixed exploration depth limits candidate discovery in complex schemas (-10.30pp) |
@@ -70,19 +71,22 @@ Evaluated across the full official BIRD development benchmark ($N=1,534$):
 
 ## 4. Comparison with State-of-the-Art on Qwen-27B-FP8 ($N=1,534$)
 
-Comparison against external SOTA systems running on the identical Qwen3.6-27B-FP8 model across all 1,534 BIRD development set questions:
+Comparison against external SOTA systems running on open-weight models across all 1,534 BIRD development set questions:
 
 | System | BIRD Dev EX ($N=1,534$) | Latency / Query | Total Benchmark Time | Total Tokens / Query | Efficiency Profile |
 |---|---:|---:|---:|---:|---|
+| **Ours (Qwen2.5-Coder-32B)** | **37.81%** (580 / 1,534) | 39.97s | ~17.0 hours | ~18,400 tokens | Compiled pipeline on Qwen2.5-Coder (Machine 2 validation) |
 | **Claude Code Agent** (claude -p) | **47.20%** (724 / 1,534) | 59.3s | ~25.2 hours | Multi-turn (5.7 turns) | Autonomous tool agent (Bash + SQLite inspect) |
+| **Ours (Qwen3.8-27B-FP8)** | **53.32%** (818 / 1,534) | 165.31s | ~70.5 hours | 6,162 tokens | Native long reasoning chain overhead (-11.35pp vs Qwen3.6) |
 | **DAIL-SQL** (ICDE'24) | **53.46%** (820 / 1,534) | 2.99s | ~1.3 hours | 1,088 tokens | Fast single-turn baseline |
 | **CHESS** (EMNLP'24) | **54.43%** (835 / 1,534) | 5,595.9s (~93 min) | ~2,384.5 hours | 182,424 tokens | Multi-agent iterative testing & revision |
 | **DIN-SQL** (NeurIPS'23) | **59.71%** (916 / 1,534) | 14.72s | ~6.3 hours | 1,551 tokens | Decomposed In-Context Reasoning |
-| **Ours** (Shipped Pipeline) | **64.67%** (992 / 1,534) | 23.9s | ~10.2 hours | 17,290 tokens | High-throughput compiled pipeline |
+| **Ours (Qwen3.6-27B-FP8)** | **64.67%** (992 / 1,534) | 23.90s | ~10.2 hours | 17,290 tokens | High-throughput compiled pipeline (Shipped reference) |
 | **MAC-SQL** (COLING'24) | **64.86%** (995 / 1,534) | 30.56s | ~13.0 hours | 1,820 tokens | Multi-Agent Collaborative Refinement |
 | **DeepEye-SQL** (sota fork) | **65.65%** (1,007 / 1,534) | 1,506.5s (~25 min) | ~642.0 hours | 64,264 tokens | Unbounded test-time tree search |
 
 ### Comparative Findings:
+- **vs. Older Generation (Qwen2.5-Coder-32B)**: On our identical compiled pipeline, moving from Qwen2.5-Coder-32B to Qwen3.6-27B-FP8 yields **+26.86pp EX** (37.81% -> 64.67%) with a **4.3x reduction in crashes** (6.45% -> 1.50%) and **1.67x faster latency** (39.97s -> 23.90s).
 - **vs. Claude Code Agent (Autonomous Terminal Agent)**:
   - Sandboxed Claude Code (`claude -p`, max-turns=15) served by Qwen3.6-27B-FP8 achieves **47.20% EX** (724 / 1,534) with mean latency **59.3s / query** and **5.7 turns**.
   - While live CLI testing virtually eliminates runtime SQL syntax crashes (**0.07%** / 1 crash), exploratory queries without index awareness induce timeouts on heavy SQLite databases (**9.19%** missing/timeout rate).
@@ -98,13 +102,15 @@ Comparison against external SOTA systems running on the identical Qwen3.6-27B-FP
 
 Performance of our latest compiled pipeline across open-weight model generations on the full BIRD development benchmark:
 
-| Model Architecture | Parameter Size / Precision | BIRD Dev EX ($N=1,534$) | Execution Crashes | Latency / Query | Generational Delta |
-|---|---|---:|---:|---:|---:|
-| **Older: Qwen2.5-Coder** | 32B (BF16 / SGLang TP=2) | **37.81%** (580 / 1,534) | 99 (6.45%) | 39.97s | Machine 2 validation run |
-| **Newer: Qwen3.6** | 27B (FP8 / Local SGLang) | **64.67%** (992 / 1,534) | 23 (1.50%) | 23.90s | **+26.86pp EX** (1.67x faster) |
+| Model Architecture | Parameter Size / Precision | BIRD Dev EX ($N=1,534$) | Execution Crashes | Latency / Query | Total Output Tokens | Generational Delta |
+|---|---|---:|---:|---:|---:|---:|
+| **Older: Qwen2.5-Coder** | 32B (BF16 / SGLang TP=2) | **37.81%** (580 / 1,534) | 99 (6.45%) | 39.97s | ~1.2M tokens | Machine 2 validation baseline |
+| **Shipped: Qwen3.6** | 27B (FP8 / Local SGLang) | **64.67%** (992 / 1,534) | 23 (1.50%) | 23.90s | ~2.8M tokens | **+26.86pp EX** (1.67x faster, shipped reference) |
+| **Frontier: Qwen3.8** | 27B (FP8 / Local SGLang) | **53.32%** (818 / 1,534) | 57 (3.72%) | 165.31s | 7,818,431 tokens | **-11.35pp EX** (6.9x slower; long CoT over-generation) |
 
-- **Difficulty Scaling**: Qwen3.6 achieves **70.59%** on Simple (vs. 40.69% for Qwen2.5-Coder, +29.90pp), **57.11%** on Moderate (vs. 32.33%, +24.78pp), and **51.03%** on Challenging (vs. 37.24%, +13.79pp).
-- **Execution Stability**: Runtime execution exceptions dropped from 6.45% (99 queries) to 1.50% (23 queries), demonstrating substantially stronger schema grounding and relational clause construction.
+- **Difficulty Scaling**: Qwen3.6 achieves **70.59%** on Simple (vs. 40.69% for Qwen2.5-Coder and 59.46% for Qwen3.8), **57.11%** on Moderate (vs. 32.33% for Qwen2.5-Coder and 44.40% for Qwen3.8), and **51.03%** on Challenging (vs. 37.24% for Qwen2.5-Coder and 42.76% for Qwen3.8).
+- **Execution Stability**: Runtime execution exceptions were lowest on Qwen3.6 at 1.50% (23 queries), compared to 6.45% (99 queries) on Qwen2.5-Coder and 3.72% (57 queries) on Qwen3.8.
+- **Reasoning Overhead Analysis**: Qwen3.8 generates an average of 5,097 completion tokens per query (7.82M output tokens total across 4,419 LLM calls). This test-time reasoning over-production produces intricate subqueries and superfluous join conditions that violate strict relational set equality against canonical ground truth, causing a net -11.35pp degradation compared to Qwen3.6's concise compilation.
 
 ---
 
@@ -139,8 +145,8 @@ Full development benchmark evaluated on Qwen3.6-27B-FP8 across 11 MongoDB databa
 |---|---:|---:|---:|---:|---:|---|
 | **DAIL-MQL** (ICDE'24 adapt.) | **5.29%** (64 / 1,210) | 0.0604 | 28.56s | ~9.6 hours | 2,460 tokens | Direct single-turn synthesis; severe document schema mismatch |
 | **DIN-MQL** (NeurIPS'23 adapt.) | **5.21%** (63 / 1,210) | 0.0575 | 39.62s | ~13.3 hours | 4,518 tokens | 4-stage decomposed reasoning; procedural array unwind errors |
-| **SQL Pivot** (Relational sketch) | **9.50%** (115 / 1,210) | 0.0691 | 4.8s | ~1.6 hours | Context cap* | Relational SQL bottleneck; 771 queries exceeded context cap |
-| **MAC-MQL** (COLING'24 adapt.) | **15.04%** (182 / 1,210) | 0.1650 | 78.7s | ~26.4 hours | 6,765 tokens | Multi-agent reasoning overhead; cascading intermediate stage errors |
+| **SQL Pivot** (Relational sketch) | **9.50%** (115 / 1,210) | 0.0691 | 4.8s | ~9.3 hours | 16.9M total | Relational SQL bottleneck; 771 queries exceeded context cap |
+| **MAC-MQL** (COLING'24 adapt.) | **15.04%** (182 / 1,210) | 0.0323 | 78.74s | ~26.4 hours | 6,765 tokens | Multi-agent reasoning overhead; 181 crashes, strict EVM 2.89% |
 | **Ours** (CrossDB TEND) | **32.23%** (390 / 1,210) | **0.3290** | 21.7s | ~7.3 hours | 7,664 tokens | High-throughput dual-candidate compiled pipeline with execution gate |
-| **SAG** (Official Reference) | **37.36%** (452 / 1,210) | **0.3800** | 22.0s | ~7.4 hours | 7,136 tokens | Native NoSQL schema grounding preserving document nesting |
+| **SAG** (Official Reference) | **37.36%** (452 / 1,210) | **0.3789** | 22.0s | ~7.4 hours | 7,136 tokens | Native NoSQL schema grounding; 546 context truncations |
 
