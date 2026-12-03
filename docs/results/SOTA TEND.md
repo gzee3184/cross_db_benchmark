@@ -10,6 +10,7 @@ Comparison across external SOTA paradigms and the unified CrossDB pipeline evalu
 | **DIN-MQL** (NeurIPS'23 adapt.) | **5.21%** (63 / 1,210) | 0.0575 | 39.62s | ~13.3 hours | 4,518 tokens | 4-stage decomposed reasoning; procedural array unwind errors |
 | **SQL Pivot** (Relational sketch) | **9.50%** (115 / 1,210) | 0.0691 | 4.8s | ~1.6 hours | Context cap* | Relational SQL bottleneck; 771 queries exceeded context cap |
 | **MAC-MQL** (COLING'24 adapt.) | **15.04%** (182 / 1,210) | 0.1650 | 78.7s | ~26.4 hours | 6,765 tokens | Multi-agent reasoning overhead; cascading intermediate stage errors |
+| **Ours (`claude-haiku-5-5`)** | **18.68%** (226 / 1,210) | 0.1971 | 15.65s | ~5.3 hours | 3,796 tokens (+5,579 cache) | `crossdb` document runner scored via official `tend_metrics` (86.1% coll match, \$25.01 total) |
 | **Ours** (CrossDB TEND) | **32.23%** (390 / 1,210) | **0.3290** | 21.7s | ~7.3 hours | 7,664 tokens | High-throughput dual-candidate compiled pipeline with execution gate |
 | **SAG** (Official Reference) | **37.36%** (452 / 1,210) | **0.3800** | 22.0s | ~7.4 hours | 7,136 tokens | Native NoSQL schema grounding preserving document nesting |
 
@@ -80,6 +81,7 @@ Detailed categorization from full-population diagnostic inspection:
   - MAC-MQL relies on multi-agent decomposition (Selector $\to$ Decomposer $\to$ Refiner). This multi-agent overhead inflates latency to **78.7s/query** (~3.6x slower) while cascading intermediate errors, achieving only **15.04% EXC**.
 - **vs. SQL Pivot (+22.73pp)**:
   - SQL Pivot attempts to sketch a relational SQL query before translating it into MongoDB aggregation pipelines. Relational normalization fails completely on embedded arrays, leading to **771 context overflow aborts** and a bounded **9.50% EXC**.
+- **vs. Closed API (`claude-haiku-5-5`)**: Running the unified `crossdb` document runner on `claude-haiku-5-5` (with multi-collection selection and dynamic-map hints) and scoring with the official `tend_metrics` evaluator yields **18.68% EXC** (226 / 1,210, **0.1971 EXF1**) at **15.65s / query** and **\$25.01 USD** total cost (2,549 LLM calls, 86.12% collection match; note that `crossdb`'s stricter exact-key `TENDEvaluator` scores 4.21% due to projected alias differences). While `claude-haiku-5-5` outperforms `DAIL-MQL` (5.29%), `DIN-MQL` (5.21%), `SQL Pivot` (9.50%), and `MAC-MQL` (15.04%), it trails **Ours (Qwen3.6, 32.23%)** by **-13.55pp** because `crossdb/tend.py` lacks `tend_v2_ours`'s `path_kg`, value-hint schema cards, and `ir_compiler` (78.1% fell back to `direct_mql`).
 
 ---
 

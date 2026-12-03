@@ -193,94 +193,152 @@ def run_bird_benchmark(
         evidence = q.get("evidence", "")
         gold_sql = q.get("SQL", q.get("query", ""))
 
-        db_path = executor.resolve_db_path(db_id)
-        if not db_path:
+        try:
+            db_path = executor.resolve_db_path(db_id)
+            if not db_path:
+                return {
+                    "question_id": q_id,
+                    "db_id": db_id,
+                    "error": f"Database file not found for {db_id}",
+                    "correct": False,
+                }
+
+            # Gold execution
+            gold_rows, gold_err = executor.execute(db_path, gold_sql)
+
+            # Candidate table discovery
+            schemas_for_db = table_schemas.get(db_id, {})
+            cand_tables = retriever.retrieve_tables(
+                db_id=db_id,
+                question=question,
+                evidence=evidence,
+                table_schemas=schemas_for_db,
+            )
+            filtered_schemas = {t: schemas_for_db.get(t, []) for t in cand_tables}
+
+            # Join path hints from KG
+            join_hints = []
+            if not no_kg and len(cand_tables) >= 2:
+                for i in range(len(cand_tables)):
+                    for j in range(i + 1, len(cand_tables)):
+                        hops = kg.find_join_path(db_id, cand_tables[i], cand_tables[j])
+                        if hops:
+                            for hop in hops:
+                                join_hints.append(f"{hop[0]}.{hop[1]} = {hop[2]}.{hop[3]}")
+
+            # Run pipeline
+            res = pipeline.run_relational(
+                db_path=db_path,
+                question=question,
+                evidence=evidence,
+                table_schemas=filtered_schemas,
+                executor=executor,
+                join_hints=join_hints,
+            )
+
+            # Apply table remapping if needed
+            pred_sql = res.get("final_sql", "")
+            remap_dict = table_remap.get(db_id, {})
+            remapped_sql = _remap_table_names(pred_sql, remap_dict)
+            pred_rows = res.get("rows")
+            if remapped_sql != pred_sql:
+                pred_rows, err2 = executor.execute(db_path, remapped_sql)
+                if not err2:
+                    res["final_sql"] = remapped_sql
+                    res["rows"] = pred_rows
+                    res["error"] = None
+
+            # Compare results using official set-equality
+            is_correct = BIRDEvaluator.compare_results(gold_rows, pred_rows) if not gold_err else False
+
             return {
                 "question_id": q_id,
                 "db_id": db_id,
-                "error": f"Database file not found for {db_id}",
+                "question": question,
+                "gold_sql": gold_sql,
+                "pred_sql": res.get("final_sql", ""),
+                "correct": is_correct,
+                "error": res.get("error"),
+                "branch_used": res.get("branch_used"),
+                "latency_s": res.get("latency_s", 0.0),
+                "refine_rounds": res.get("refine_rounds", 0),
+            }
+        except Exception as e:
+            return {
+                "question_id": q_id,
+                "db_id": db_id,
+                "question": question,
+                "gold_sql": gold_sql,
+                "pred_sql": "",
                 "correct": False,
+                "error": f"Exception: {type(e).__name__}: {e}",
+                "branch_used": "failed",
+                "latency_s": 0.0,
+                "refine_rounds": 0,
             }
 
-        # Gold execution
-        gold_rows, gold_err = executor.execute(db_path, gold_sql)
-
-        # Candidate table discovery
-        schemas_for_db = table_schemas.get(db_id, {})
-        cand_tables = retriever.retrieve_tables(
-            db_id=db_id,
-            question=question,
-            evidence=evidence,
-            table_schemas=schemas_for_db,
-        )
-        filtered_schemas = {t: schemas_for_db.get(t, []) for t in cand_tables}
-
-        # Join path hints from KG
-        join_hints = []
-        if not no_kg and len(cand_tables) >= 2:
-            for i in range(len(cand_tables)):
-                for j in range(i + 1, len(cand_tables)):
-                    hops = kg.find_join_path(db_id, cand_tables[i], cand_tables[j])
-                    if hops:
-                        for hop in hops:
-                            join_hints.append(f"{hop[0]}.{hop[1]} = {hop[2]}.{hop[3]}")
-
-        # Run pipeline
-        res = pipeline.run_relational(
-            db_path=db_path,
-            question=question,
-            evidence=evidence,
-            table_schemas=filtered_schemas,
-            executor=executor,
-            join_hints=join_hints,
-        )
-
-        # Apply table remapping if needed
-        pred_sql = res.get("final_sql", "")
-        remap_dict = table_remap.get(db_id, {})
-        remapped_sql = _remap_table_names(pred_sql, remap_dict)
-        pred_rows = res.get("rows")
-        if remapped_sql != pred_sql:
-            pred_rows, err2 = executor.execute(db_path, remapped_sql)
-            if not err2:
-                res["final_sql"] = remapped_sql
-                res["rows"] = pred_rows
-                res["error"] = None
-
-        # Compare results using official set-equality
-        is_correct = BIRDEvaluator.compare_results(gold_rows, pred_rows) if not gold_err else False
-
-        return {
-            "question_id": q_id,
-            "db_id": db_id,
-            "question": question,
-            "gold_sql": gold_sql,
-            "pred_sql": res.get("final_sql", ""),
-            "correct": is_correct,
-            "error": res.get("error"),
-            "branch_used": res.get("branch_used"),
-            "latency_s": res.get("latency_s", 0.0),
-            "refine_rounds": res.get("refine_rounds", 0),
-        }
-
     results = []
+    seen_qids = set()
     correct_count = 0
     crash_count = 0
 
-    with ThreadPoolExecutor(max_workers=concurrency) as pool:
-        futures = {pool.submit(_eval_one, q): q for q in queries_to_run}
-        for future in as_completed(futures):
-            res = future.result()
-            results.append(res)
-            if res.get("correct"):
-                correct_count += 1
-            if res.get("error"):
-                crash_count += 1
+    progress_file = output_dir / "progress.jsonl"
+    if progress_file.exists():
+        print(f"Found existing progress at {progress_file}. Loading completed queries...")
+        with open(progress_file, "r", encoding="utf-8") as pf:
+            for line in pf:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    r = json.loads(line)
+                    results.append(r)
+                    qid = r.get("question_id")
+                    if qid is not None:
+                        seen_qids.add(qid)
+                    if r.get("correct"):
+                        correct_count += 1
+                    if r.get("error"):
+                        crash_count += 1
+                except Exception:
+                    pass
+        print(f"Resumed {len(results)} queries from checkpoint (Current: {correct_count} correct, {crash_count} crashes).")
 
-            completed = len(results)
-            if completed % 50 == 0 or completed == total_n:
-                curr_ex = (correct_count / completed) * 100
-                print(f"  [{completed}/{total_n}] Correct: {correct_count} ({curr_ex:.2f}% EX) | Crashes: {crash_count}")
+    # Filter out already evaluated queries
+    pending_queries = [q for q in queries_to_run if q.get("question_id", q.get("id", 0)) not in seen_qids]
+    print(f"Queries remaining to execute: {len(pending_queries)} of {total_n}")
+
+    progress_handle = open(progress_file, "a", encoding="utf-8")
+
+    try:
+        with ThreadPoolExecutor(max_workers=concurrency) as pool:
+            futures = {pool.submit(_eval_one, q): q for q in pending_queries}
+            for future in as_completed(futures):
+                res = future.result()
+                results.append(res)
+                progress_handle.write(json.dumps(res) + "\n")
+                progress_handle.flush()
+
+                if res.get("correct"):
+                    correct_count += 1
+                if res.get("error"):
+                    crash_count += 1
+
+                completed = len(results)
+                is_status = "CORRECT" if res.get("correct") else ("ERROR" if res.get("error") else "MISMATCH")
+                print(
+                    f"  [{completed}/{total_n}] QID {res.get('question_id')} ({res.get('db_id')}): {is_status} "
+                    f"| Branch: {res.get('branch_used')} | Latency: {res.get('latency_s', 0):.2f}s "
+                    f"| Running EX: {(correct_count / completed * 100):.2f}% ({correct_count}/{completed}) "
+                    f"| Crashes: {crash_count}",
+                    flush=True,
+                )
+                if completed % 25 == 0 or completed == total_n:
+                    # Save partial checkpoint
+                    with open(output_dir / "checkpoint.partial.json", "w", encoding="utf-8") as cf:
+                        json.dump({"completed": completed, "total": total_n, "correct": correct_count, "crashes": crash_count}, cf, indent=2)
+    finally:
+        progress_handle.close()
 
     # Compute final metrics
     ex_score = (correct_count / total_n * 100) if total_n > 0 else 0.0
@@ -310,6 +368,22 @@ def run_bird_benchmark(
             "no_lexical": no_lexical,
         },
     }
+
+    if hasattr(pipeline.client, "get_cost_summary"):
+        cost_info = pipeline.client.get_cost_summary()
+        summary["cost_summary"] = cost_info
+        print("\n" + "-" * 45)
+        print("TOKEN USAGE & COST ESTIMATION")
+        print("-" * 45)
+        print(f"Total LLM Calls:      {cost_info['calls']}")
+        print(f"Input Tokens:         {cost_info['total_input_tokens']} (avg {cost_info['total_input_tokens'] / max(total_n, 1):.0f} / query)")
+        print(f"Output Tokens:        {cost_info['total_output_tokens']} (avg {cost_info['total_output_tokens'] / max(total_n, 1):.0f} / query)")
+        if cost_info["total_cache_creation_tokens"] or cost_info["total_cache_read_tokens"]:
+            print(f"Cache Write Tokens:   {cost_info['total_cache_creation_tokens']}")
+            print(f"Cache Read Tokens:    {cost_info['total_cache_read_tokens']}")
+        print(f"Total Estimated Cost: ${cost_info['total_cost_usd']:.4f} USD")
+        print(f"Cost / Query:         ${cost_info['total_cost_usd'] / max(total_n, 1):.4f} USD / query")
+        print("-" * 45)
 
     # Save outputs
     with open(output_dir / "summary.json", "w", encoding="utf-8") as f:

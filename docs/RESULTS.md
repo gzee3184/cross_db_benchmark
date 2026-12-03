@@ -80,6 +80,7 @@ Comparison against external SOTA systems running on open-weight models across al
 | **Ours (Qwen3.8-27B-FP8)** | **53.32%** (818 / 1,534) | 165.31s | ~70.5 hours | 6,162 tokens | Native long reasoning chain overhead (-11.35pp vs Qwen3.6) |
 | **DAIL-SQL** (ICDE'24) | **53.46%** (820 / 1,534) | 2.99s | ~1.3 hours | 1,088 tokens | Fast single-turn baseline |
 | **CHESS** (EMNLP'24) | **54.43%** (835 / 1,534) | 5,595.9s (~93 min) | ~2,384.5 hours | 182,424 tokens | Multi-agent iterative testing & revision |
+| **Ours (`claude-haiku-5-5`)** | **59.06%** (906 / 1,534) | 3.57s | ~1.5 hours | 698 tokens (+1,084 cache) | API compiled dual-candidate pipeline (\$5.82 total, 4 crashes) |
 | **DIN-SQL** (NeurIPS'23) | **59.71%** (916 / 1,534) | 14.72s | ~6.3 hours | 1,551 tokens | Decomposed In-Context Reasoning |
 | **Ours (Qwen3.6-27B-FP8)** | **64.67%** (992 / 1,534) | 23.90s | ~10.2 hours | 17,290 tokens | High-throughput compiled pipeline (Shipped reference) |
 | **MAC-SQL** (COLING'24) | **64.86%** (995 / 1,534) | 30.56s | ~13.0 hours | 1,820 tokens | Multi-Agent Collaborative Refinement |
@@ -107,6 +108,7 @@ Performance of our latest compiled pipeline across open-weight model generations
 | **Older: Qwen2.5-Coder** | 32B (BF16 / SGLang TP=2) | **37.81%** (580 / 1,534) | 99 (6.45%) | 39.97s | ~1.2M tokens | Machine 2 validation baseline |
 | **Shipped: Qwen3.6** | 27B (FP8 / Local SGLang) | **64.67%** (992 / 1,534) | 23 (1.50%) | 23.90s | ~2.8M tokens | **+26.86pp EX** (1.67x faster, shipped reference) |
 | **Frontier: Qwen3.8** | 27B (FP8 / Local SGLang) | **53.32%** (818 / 1,534) | 57 (3.72%) | 165.31s | 7,818,431 tokens | **-11.35pp EX** (6.9x slower; long CoT over-generation) |
+| **API: `claude-haiku-5-5`** | Closed API (EC2 LiteLLM) | **59.06%** (906 / 1,534) | 4 (0.26%) | 3.57s | 1,030,195 tokens | **-5.61pp vs Qwen3.6** (6.7x faster; \$5.82 total / \$0.0038 per query) |
 
 - **Difficulty Scaling**: Qwen3.6 achieves **70.59%** on Simple (vs. 40.69% for Qwen2.5-Coder and 59.46% for Qwen3.8), **57.11%** on Moderate (vs. 32.33% for Qwen2.5-Coder and 44.40% for Qwen3.8), and **51.03%** on Challenging (vs. 37.24% for Qwen2.5-Coder and 42.76% for Qwen3.8).
 - **Execution Stability**: Runtime execution exceptions were lowest on Qwen3.6 at 1.50% (23 queries), compared to 6.45% (99 queries) on Qwen2.5-Coder and 3.72% (57 queries) on Qwen3.8.
@@ -147,6 +149,7 @@ Full development benchmark evaluated on Qwen3.6-27B-FP8 across 11 MongoDB databa
 | **DIN-MQL** (NeurIPS'23 adapt.) | **5.21%** (63 / 1,210) | 0.0575 | 39.62s | ~13.3 hours | 4,518 tokens | 4-stage decomposed reasoning; procedural array unwind errors |
 | **SQL Pivot** (Relational sketch) | **9.50%** (115 / 1,210) | 0.0691 | 4.8s | ~9.3 hours | 16.9M total | Relational SQL bottleneck; 771 queries exceeded context cap |
 | **MAC-MQL** (COLING'24 adapt.) | **15.04%** (182 / 1,210) | 0.0323 | 78.74s | ~26.4 hours | 6,765 tokens | Multi-agent reasoning overhead; 181 crashes, strict EVM 2.89% |
+| **Ours (`claude-haiku-5-5`)** | **18.68%** (226 / 1,210) | 0.1971 | 15.65s | ~5.3 hours | 3,796 tokens (+5,579 cache) | `crossdb` document runner scored via official `tend_metrics` (86.1% coll match, \$25.01 total) |
 | **Ours** (CrossDB TEND) | **32.23%** (390 / 1,210) | **0.3290** | 21.7s | ~7.3 hours | 7,664 tokens | High-throughput dual-candidate compiled pipeline with execution gate |
 | **SAG** (Official Reference) | **37.36%** (452 / 1,210) | **0.3789** | 22.0s | ~7.4 hours | 7,136 tokens | Native NoSQL schema grounding; 546 context truncations |
 

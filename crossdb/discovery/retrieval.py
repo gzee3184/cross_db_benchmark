@@ -196,33 +196,50 @@ class SchemaRetriever:
         schema_dict: Optional[Dict[str, Any]] = None,
         top_k: int = 3,
     ) -> List[str]:
-        """Rank and return candidate collections for a document (MongoDB/TEND) question.
-
-        Args:
-            db_id: Target database identifier.
-            question: Natural language question.
-            available_collections: List of collection names.
-            schema_dict: Optional dict of {collection: {field_paths...}}.
-            top_k: Maximum candidate collections to return.
-
-        Returns:
-            List of ranked collection names.
-        """
+        """Rank and return candidate collections for a document (MongoDB/TEND) question."""
         if len(available_collections) <= top_k:
             return available_collections
 
         q_tokens = _tokenize(question)
         scores: Dict[str, float] = {}
 
+        # Build rich collection cards (skipping internal _provenance noise)
+        coll_texts: Dict[str, str] = {}
+        coll_terms: Dict[str, List[str]] = {}
         for coll in available_collections:
             terms = [coll]
-            if schema_dict and coll in schema_dict:
-                # Add top-level fields
-                c_schema = schema_dict[coll]
-                if isinstance(c_schema, dict):
-                    fields = list(c_schema.get("fields", {}).keys())
-                    terms.extend(fields[:20])
-            scores[coll] = self.score_lexical_overlap(q_tokens, terms)
+            if schema_dict and coll in schema_dict and isinstance(schema_dict[coll], dict):
+                fields = [
+                    f for f in sorted(schema_dict[coll].get("fields", {}).keys())
+                    if not f.startswith("_provenance")
+                ]
+                terms.extend(fields[:80])
+                dyn = schema_dict[coll].get("dynamic_keys", [])
+                terms.extend(dyn[:10])
+            coll_terms[coll] = terms
+            coll_texts[coll] = f"{coll} {' '.join(terms[1:40])}"
+
+        embedder = self._get_embedder()
+        if embedder is not None:
+            try:
+                q_emb = embedder.encode(question, normalize_embeddings=True)
+                c_embs = embedder.encode(
+                    [coll_texts[c] for c in available_collections],
+                    normalize_embeddings=True,
+                )
+                for idx, coll in enumerate(available_collections):
+                    scores[coll] = float(q_emb @ c_embs[idx])
+            except Exception:
+                embedder = None
+
+        if embedder is None:
+            for coll in available_collections:
+                scores[coll] = self.score_lexical_overlap(q_tokens, coll_terms[coll])
+
+        # Lexical rerank boost (matching retrieve_tables factor 0.15)
+        if self.use_rerank:
+            for coll in available_collections:
+                scores[coll] = scores.get(coll, 0.0) + self.score_lexical_overlap(q_tokens, coll_terms[coll]) * 0.15
 
         ranked = sorted(available_collections, key=lambda c: scores.get(c, 0.0), reverse=True)
         return ranked[:top_k]

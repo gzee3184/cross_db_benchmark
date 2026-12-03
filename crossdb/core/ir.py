@@ -30,8 +30,14 @@ class RelationalQueryArgs(BaseModel):
         default_factory=list, description="List of dicts specifying column and direction"
     )
     limit: Optional[int] = Field(None, description="Maximum number of rows to return")
+    reference_sql: Optional[str] = Field(
+        None, description="Direct reference SQL emitted by dual-generator"
+    )
     raw_reference_sql: Optional[str] = Field(
         None, description="Optional raw reference SQL emitted by dual-generator"
+    )
+    sql_query: Optional[str] = Field(
+        None, description="Primary SQL query emitted by Qwen tool calling"
     )
 
 
