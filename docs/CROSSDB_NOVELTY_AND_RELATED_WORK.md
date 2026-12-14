@@ -87,11 +87,14 @@ Implemented in `crossdb/discovery/retrieval.py` (`retrieve_tables` and `retrieve
 |                             ADAPTIVE DEPTH ROUTING                                      |
 |                                                                                         |
 |   Compute Top-1 Score: S_max = S_total(T_(1))                                           |
-|   Compute Score Margin: Delta = S_total(T_(1)) - S_total(T_(2))                         |
+|   Compute Score Gap: Delta = S_total(T_(1)) - S_total(T_(2))                            |
+|   Check Direct Name Match: has_name_match (top table name in question)                  |
 |                                                                                         |
-|   - EASY   (Delta > 0.30):    Clamp to 2 tables. Disable multi-hop KG expansion.        |
-|   - MEDIUM (0.10 <= Delta <= 0.30): Retain S(T) >= 0.65*S_max. Permit 1-hop KG walk.    |
-|   - HARD   (Delta < 0.10):    Retain up to K_max. Full 2-hop Steiner-path KG traversal. |
+|   - Margin Gate (retrieval.py): Retain S(T) >= 0.65 * S_max (min 2, max K_max).         |
+|   - Difficulty Router (upstream field_kg.py):                                           |
+|     * EASY   (has_name_match and Delta > 0.15): Disable KG expansion.                   |
+|     * MEDIUM (Delta > 0.08 or S_max > 0.60):    Permit 1-hop KG walk only.              |
+|     * HARD   (otherwise):                       Full multi-hop KG + property rerank.    |
 +-----------------------------------------------------------------------------------------+
 ```
 
@@ -140,19 +143,19 @@ The total candidate set size is strictly bounded:
 $$2 \le |\mathcal{T}_{\text{selected}}| \le K_{\max} \quad (\text{nominal } K_{\max} = 5)$$
 When a single table dominates the query, only 2 tables pass the gate. When multiple tables exhibit strong semantic evidence, the window dynamically expands up to $K_{\max}$.
 
-###### Mechanism B: Query Difficulty Classification via Score Gap ($\Delta$)
-The retriever calculates the confidence gap between the first and second ranked tables:
-$$\Delta = S_{\text{total}}(T_{(1)}) - S_{\text{total}}(T_{(2)})$$
-This metric classifies query difficulty into three operational tiers and adaptively tunes Knowledge Graph traversal depth:
-1. **Easy Tier ($\Delta > 0.30$)**:
-   - *Diagnostic Condition*: High confidence; a single table satisfies the inquiry.
-   - *Routing Action*: Clamp candidate tables to the minimum bound ($|\mathcal{T}_{\text{selected}}| = 2$). **Completely disable multi-hop Knowledge Graph expansion**. This prevents spurious junction tables from entering the prompt, saving prompt tokens and eliminating distractor joins.
-2. **Medium Tier ($0.10 \le \Delta \le 0.30$)**:
+###### Mechanism B: Query Difficulty Classification via Score Gap ($\Delta$) and Name Match
+In the upstream `field_kg.py` router (`classify_query_difficulty` and `adaptive_boost`), the engine computes the confidence gap between the first and second ranked tables ($\Delta = S_{\text{total}}(T_{(1)}) - S_{\text{total}}(T_{(2)})$) and checks `has_name_match` (whether the top table name, or a question token longer than 3 characters, matches the top table identifier). This classifies query difficulty into three operational tiers and adapts Knowledge Graph traversal depth:
+1. **Easy Tier (`has_name_match` and $\Delta > 0.15$)**:
+   - *Diagnostic Condition*: High confidence with direct lexical grounding; a single table satisfies the inquiry.
+   - *Routing Action*: Skip Knowledge Graph expansion (`adaptive_boost` returns unexpanded scores). This prevents spurious junction tables from entering the prompt and eliminates distractor joins.
+2. **Medium Tier ($\Delta > 0.08$ or $S_{\max} > 0.60$)**:
    - *Diagnostic Condition*: Moderate confidence; query likely requires a standard two-table join.
-   - *Routing Action*: Retain margin-eligible tables. Restrict Knowledge Graph traversal to **1-hop direct neighbors** (`FK_REFERENCE` and `SHARED_KEY` edges).
-3. **Hard Tier ($\Delta < 0.10$)**:
-   - *Diagnostic Condition*: Low confidence; multiple candidate tables share ambiguous semantic scores, or the inquiry spans a multi-entity relational schema.
-   - *Routing Action*: Retain candidate tables up to $K_{\max}$. Enable **full 2-hop Steiner-path BFS graph expansion** with quadratic distance decay ($w / d^2$). The graph walk automatically retrieves intermediate bridge/junction tables that lack direct question keywords.
+   - *Routing Action*: Restrict Knowledge Graph traversal to **1-hop direct neighbors** (`use_multi_hop=False`, using `FK_REFERENCE` and `SHARED_KEY` edges).
+3. **Hard Tier (otherwise)**:
+   - *Diagnostic Condition*: Low confidence; multiple candidate tables share ambiguous semantic scores, or the inquiry spans a multi-entity schema.
+   - *Routing Action*: Enable **full multi-hop Knowledge Graph traversal** (`use_multi_hop=True`) plus property-match reranking ($\lambda_{\text{rerank}} = 0.15$) to recover intermediate bridge/junction tables that lack direct question keywords.
+
+*Implementation Note*: In the unified `crossdb/discovery/retrieval.py` package, `retrieve_tables` implements Mechanism A (`scores[t] >= 0.65 * top_score`, bounded to $[2, K_{\max}]$) followed by `find_join_path(allow_multi_hop=self.use_multi_hop)`, while Mechanism B (`classify_query_difficulty`) resides in the upstream `field_kg.py` module. Static BIRD difficulty labels (`simple`, `moderate`, `challenging`) are used only for post-hoc evaluation stratification, not for routing.
 
 ---
 
@@ -232,16 +235,16 @@ class DocumentQueryArgs(BaseModel):
 
 ##### 2. How the CrossDB IR Differs Technically from Prior Representations
 
-1. **vs. Raw Text Dialect Generation (DAIL-SQL, CodeS, DIN-SQL)**:
-   - *Technical Difference*: Prior zero-shot systems prompt models to output raw dialect SQL strings. On standard open-weight models without domain SFT, this causes catastrophic dialect collapse: 26.16% of raw SQL queries crash on BIRD due to missing backticks around reserved keywords (e.g. `order`, `group`, `check`), incorrect table alias prefixes (`T1.col`), invalid date string functions, and unescaped quote characters.
-   - *CrossDB Mechanism*: The model emits semantic intents into typed fields. The deterministic compiler (`SQLiteCompiler` in `crossdb/backends/sqlite/compiler.py`) automatically escapes reserved identifiers (`quote_identifier`), establishes canonical table aliases (`T1`, `T2`), parameterizes string literals, and builds well-formed syntax trees. This eliminates 93.3% of runtime crashes ($23$ crashes vs. $344$).
+1. **vs. Raw Text Dialect Generation (CHESS, DIN-SQL, DAIL-SQL, MAC-SQL, DeepEye-SQL, CodeS)**:
+   - *Technical Difference*: Modern LLM-based BIRD pipelines—including **CHESS**, **DIN-SQL**, **DAIL-SQL**, **MAC-SQL**, **DeepEye-SQL**, **CHASE-SQL**, and **XiYan-SQL**—do **not** use a compiled query IR; they prompt or fine-tune models to output raw dialect SQL strings directly. (Note: CHESS uses "IR" to abbreviate its *Information Retriever* agent, not an Intermediate Representation.) On zero-SFT open-weight models, direct SQL generation causes catastrophic dialect collapse: in `--no-ir`, **388 / 1,534 (25.29%)** queries crash, and **365 (94.1%)** of those crashes are raw SQLite syntax errors from missing backticks around reserved keywords (`order`, `group`, `check`), bad table aliases, or unescaped quotes.
+   - *CrossDB Mechanism*: The model emits semantic intents into typed fields. The deterministic compiler (`SQLiteCompiler` in `crossdb/backends/sqlite/compiler.py`) runs in **0.0014 ms/query** (`MongoCompiler` runs in **0.0002 ms/query**), automatically escapes reserved identifiers (`quote_identifier`), establishes canonical table aliases (`T1`, `T2`), and builds well-formed syntax trees. This drops syntax errors to **0.13%** (2/1,534 on Qwen3.8-27B) and **0.00%** (0/1,534 on Claude Haiku 5.5), and reduces total crashes from 388 to 23 on Qwen3.6-27B.
 
-2. **vs. Context-Free Grammar Trees (SemQL / IRNet)**:
-   - *Technical Difference*: SemQL (Wang et al., ACL 2019) maps questions into a specialized Context-Free Grammar (CFG) tree. SemQL requires a dedicated grammar parser and neural constrained decoding during model training.
-   - *CrossDB Mechanism*: CrossDB defines the IR directly as an industry-standard JSON schema function-calling tool (`RELATIONAL_TOOL_SPEC`). Modern open-weight models (such as Qwen 2.5/3.6, Llama 3) support function calling natively via specialized pre-trained tool tokens (`<|im_start|>tool_call`). CrossDB executes zero weight updates and requires zero domain-specific grammar decoders.
+2. **vs. Context-Free Grammar Trees and AST Decoders (SemQL / IRNet, RAT-SQL, CatSQL)**:
+   - *Technical Difference*: **SemQL** (Guo et al., ACL 2019) and **RAT-SQL** (Wang et al., ACL 2020) map questions into tree-structured Context-Free Grammar (CFG) or Abstract Syntax Tree (AST) actions, while **CatSQL** (Fu et al., VLDB 2023) uses slot-filling templates. These approaches require custom grammar decoders or supervised model training.
+   - *CrossDB Mechanism*: CrossDB defines the IR directly as an industry-standard JSON schema function-calling tool (`RELATIONAL_TOOL_SPEC`). Modern open-weight and closed models support function calling natively without weight updates or custom grammar decoders.
 
-3. **vs. Boilerplate Stripping (NatSQL)**:
-   - *Technical Difference*: NatSQL (Gan et al., EMNLP 2021) completely removes `JOIN ON`, `FROM`, and `GROUP BY` from the representation, requiring an external heuristic schema graph to guess join paths after generation.
+3. **vs. Boilerplate Stripping (NatSQL, RESDSQL + NatSQL)**:
+   - *Technical Difference*: **NatSQL** (Gan et al., EMNLP 2021)—used in **RESDSQL + NatSQL** (Li et al., AAAI 2023)—removes `JOIN ON`, `FROM`, and `GROUP BY` from the representation, requiring an external heuristic schema graph to guess join paths after generation and typically relying on fine-tuned seq2seq decoders.
    - *CrossDB Mechanism*: CrossDB retains explicit algebraic join structures (`AdditionalCollection` with explicit `join_type` and `join_condition`). The model explicitly specifies join logic guided by candidate join paths supplied by the Knowledge Graph, avoiding join ambiguity while still abstracting away dialect-specific syntax bugs.
 
 4. **vs. Flat Function Calling (Gorilla, BFCL)**:
@@ -334,8 +337,11 @@ class DocumentQueryArgs(BaseModel):
    By standardizing query formulation into collection targets, selection filters, algebraic joins/stages, and projections, the IR provides a shared architectural backbone across both relational SQLite and document MongoDB benchmarks.
 
 #### Ablation Evidence
-- On BIRD dev, omitting the IR structure (`--no-ir`) causes hard execution crashes to increase from **23 to 344 (26.16% crash rate)** on zero-SFT open-weight models, dropping EX by **-17.89pp**.
-- Single-call dual arbitration (`Milestone C`) adds **+1.28pp to +2.35pp** over single-representation generation without increasing model call count.
+- On BIRD dev ($N=1,534$), omitting the IR structure (`--no-ir`) causes hard execution crashes to increase from **23 to 388 (25.29% crash rate, 94.1% syntax errors)** on Qwen3.6-27B, dropping EX by **-14.34pp** (`64.67% -> 50.33%`) and increasing latency **6.4x** (`23.9s -> 152.7s`).
+- Single-call dual arbitration (`--single-candidate` vs. Full) adds **+17.73pp** (`46.94% -> 64.67%`) without increasing model call count.
+- **Offline Structural Coverage on BIRD Dev ($N=1,534$)**:
+  - **NatSQL Upper Bound**: `73.66%` (`1,130 / 1,534`). NatSQL grammar excludes `339` queries that use SQLite scalar or conditional functions (`CASE WHEN`, `IIF`, `CAST`, `STRFTIME`, `SUBSTR`, `ROUND`), `77` multi-table joins across tables with missing declared foreign keys in `dev_tables.json` (for example, `debit_card_specializing` has 5 tables and 1 declared FK), `9` `WITH` CTEs, and `5` `OVER (...)` window functions.
+  - **CrossDB `RelationalQueryArgs` IR Alone**: `90.87%` (`1,394 / 1,534`), because `projection` accepts SQLite expressions while compiling joins, filters, grouping, ordering, and reserved-keyword quoting (`1.3%` of BIRD tables and `4.8%` of columns require quoting). The remaining `140` (`9.13%`) queries (`nested_subquery`: `124`, `having`: `21`, `with_cte`: `9`, `window_over`: `5`, `set_op`: `3`) route to `reference_sql` in the same forward pass, giving **100.00% theoretical coverage**.
 
 #### Comparison with Prior Literature
 - **CodeS (Li et al., 2024)** and **DAIL-SQL (Gao et al., 2024)**: Train models or construct prompts to output free-text dialect SQL directly.
