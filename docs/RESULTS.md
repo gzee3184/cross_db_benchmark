@@ -1,6 +1,22 @@
 # Benchmark and Ablation Results
 
-This document contains canonical experimental results on the open-weight **Qwen3.6-27B-FP8** model across relational (BIRD / SQLite) and document (TEND / MongoDB) database benchmarks.
+Canonical experimental results across relational (BIRD / SQLite) and document (TEND / MongoDB) database benchmarks. Previous snapshots before consolidation are archived in [`docs/archive/pre_consolidation_2026-12-23/`](archive/pre_consolidation_2026-12-23/).
+
+## Column and Metric Glossary
+
+| Column / Metric | Meaning |
+|---|---|
+| **BIRD Dev EX** | Official BIRD Execution Accuracy: percentage of predicted SQL queries returning the same row multiset as the gold SQL on SQLite (`N=1,534`). |
+| **TEND Dev EXC** | Official TEND Execution Correctness: percentage of predicted MongoDB pipelines matching gold execution results (`N=1,210`). |
+| **EXF1** | Official TEND Execution F1: partial-credit F1 score between predicted and gold result sets (0.0–1.0). |
+| **Strict EVM** | Strict Exact Value Match on TEND (stricter than EXC; requires exact field/value alignment). |
+| **Execution Crashes** | Queries failing with a runtime SQLite or MongoDB execution error or timeout. |
+| **Top-1 Hit / Recall@k** | Fraction of queries where the required table ranks #1 or within the top `k` retrieved tables. |
+| **Table Recall** | Fraction of all gold-required tables included in the candidate schema passed to generation. |
+| **Latency / Query** | Mean wall-clock time per query (seconds for end-to-end runs; milliseconds for schema discovery). |
+| **Total Benchmark Time** | Single-stream projected or measured wall-clock time for the full split. |
+| **Total Tokens / Query** | Mean prompt + completion tokens per query (unless marked `cache`, which shows prompt-cached tokens separately). |
+| **Efficiency Profile / Delta** | Short summary of failure modes, cost, or accuracy delta (`pp` = percentage points) vs. the shipped Qwen3.6-27B reference. |
 
 ---
 
@@ -65,7 +81,7 @@ Evaluated across the full official BIRD development benchmark ($N=1,534$):
 | **No Dense Embedding (`--no-embedding`)** | **45.57%** (699 / 1,534) | 410 (26.73%) | 196.3s | Dense embedding removal causes catastrophic candidate recall failure (-19.10pp) |
 | **Single-Candidate Base (`--single-candidate`)** | **46.94%** (720 / 1,534) | 366 (23.86%) | 188.3s | Disabling dual arbitration causes -17.73pp accuracy loss vs full reference |
 | **Compound Knockout (`--no-values --no-multi-hop --no-lexical`)** | **40.62%** (171 / 421) | 121 (28.74%) | 35.8s | Simultaneous knockout of value statistics, graph hops, and lexical match causes extreme crash rate |
-| **Ungated Refinement (`--ungated`)** | *Offloaded* | — | — | Unconditionally forced multi-turn refinement (remote Blackwell RTX 6000 sweep) |
+| **Ungated Refinement (`--ungated`)** | **64.91%** (995 / 1,533) | 28 (1.83%) | — | Unconditionally forced multi-turn refinement (`full_ablation_ungated_n1534_all`; `N=1,315` subsplit was 63.88% / 840 of 1,315) |
 
 ---
 

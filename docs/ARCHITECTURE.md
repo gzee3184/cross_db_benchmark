@@ -131,7 +131,7 @@ flowchart TD
 ### 1.3 Relational Worked Example (BIRD)
 
 #### Question Input
-* **Natural Language**: `"How many schools in Fresno County have an average SAT math score higher than 500?"`
+* **Natural Language**: `"How many schools in Fresno County have SAT scores recorded?"`
 * **Evidence**: `"Fresno County refers to County Name = 'Fresno'"`
 * **Database**: `california_schools`
 
@@ -150,55 +150,56 @@ flowchart TD
 ```
 
 #### Step 3: Model Generation (`RelationalQueryArgs` Output)
+
+The actual Pydantic schema in [`crossdb/core/ir.py`](../crossdb/core/ir.py) defines:
+
+| Field | Type | Purpose |
+|---|---|---|
+| `collection_name` | `str` (required) | Primary table name (`FROM ... AS T1`) |
+| `additional_collections` | `List[AdditionalCollection]` | Joined tables, each with `collection_name`, `join_type` (default `"INNER"`), and `join_condition` |
+| `filter_criteria` | `Dict[str, Any]` | `WHERE` filters: scalar `int`/`float`/`str` (`=`) or `list` (`IN`) |
+| `projection` | `List[str]` | `SELECT` expressions (defaults to `T1.*` if empty) |
+| `group_by` | `List[str]` | Columns for `GROUP BY` |
+| `order_by` | `List[Dict[str, str]]` | Entries of `{"column": ..., "direction": "ASC"|"DESC"}` |
+| `limit` | `Optional[int]` | Positive `LIMIT` row cap |
+| `reference_sql` | `Optional[str]` | Alternate SQL emitted by the dual generator |
+| `raw_reference_sql` | `Optional[str]` | If set, `SQLiteCompiler.compile` returns this SQL directly |
+| `sql_query` | `Optional[str]` | Primary SQL emitted via tool calling |
+
+> **What it expresses directly vs. bypasses:** `SQLiteCompiler.compile` translates single-block `SELECT ... FROM ... JOIN ... WHERE (= / IN) ... GROUP BY ... ORDER BY ... LIMIT` queries and quotes reserved/space/hyphen table names. Complex patterns—inequality/range predicates (`>`, `<`, `LIKE`, `BETWEEN`), nested subqueries, `HAVING`, `WITH` CTEs, window functions, and set ops (`UNION`/`INTERSECT`/`EXCEPT`)—route through `raw_reference_sql`.
+
+For an equality-filter join query on `california_schools` (e.g., *"How many schools in Fresno County have SAT scores recorded?"*):
+
 ```json
 {
-  "collection_name": "CaliforniaSchoolsSchools",
+  "collection_name": "schools",
   "additional_collections": [
     {
-      "collection_name": "CaliforniaSchoolsSatscores",
-      "role": "provides SAT math test scores for filtering"
+      "collection_name": "satscores",
+      "join_type": "INNER",
+      "join_condition": "schools.CDSCode = satscores.cds"
     }
   ],
-  "join_keys": [
-    {
-      "left_collection": "CaliforniaSchoolsSchools",
-      "left_property": "CDSCode",
-      "right_collection": "CaliforniaSchoolsSatscores",
-      "right_property": "cds"
-    }
+  "filter_criteria": {
+    "schools.County": "Fresno"
+  },
+  "projection": [
+    "COUNT(DISTINCT schools.CDSCode)"
   ],
-  "select": [
-    {
-      "kind": "aggregation",
-      "property": "CDSCode",
-      "function": "COUNT",
-      "distinct": true
-    }
-  ],
-  "filters": [
-    {
-      "collection": "CaliforniaSchoolsSchools",
-      "property_name": "County",
-      "operator": "=",
-      "value": "Fresno"
-    },
-    {
-      "collection": "CaliforniaSchoolsSatscores",
-      "property_name": "AvgScrMath",
-      "operator": ">",
-      "value": 500
-    }
-  ]
+  "group_by": [],
+  "order_by": [],
+  "limit": null,
+  "reference_sql": null,
+  "raw_reference_sql": null,
+  "sql_query": null
 }
 ```
 
-#### Step 4: Relational Compilation
+*(If the question adds `AvgScrMath > 500`, the dual-generator populates `raw_reference_sql` because `SQLiteCompiler` only compiles `=` and `IN` entries in `filter_criteria`.)*
+
+#### Step 4: Relational Compilation (`SQLiteCompiler.compile`)
 ```sql
-SELECT COUNT(DISTINCT T1.`CDSCode`)
-FROM `schools` AS T1
-JOIN `satscores` AS T2 ON T1.`CDSCode` = T2.`cds`
-WHERE T1.`County` = 'Fresno' COLLATE NOCASE
-  AND T2.`AvgScrMath` > 500;
+SELECT COUNT(DISTINCT schools.CDSCode) FROM schools AS T1 INNER JOIN satscores AS T2 ON schools.CDSCode = satscores.cds WHERE schools.County = 'Fresno';
 ```
 
 #### Step 5: Execution, Arbitration, and Gate

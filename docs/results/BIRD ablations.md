@@ -30,4 +30,4 @@
 | **No Dense Embedding (`--no-embedding`)** | **45.57%** (699 / 1,534) | 410 (26.73%) | 196.3s | Dense embedding removal causes catastrophic candidate recall failure (-19.10pp) |
 | **Single-Candidate Base (`--single-candidate`)** | **46.94%** (720 / 1,534) | 366 (23.86%) | 188.3s | Disabling dual arbitration causes -17.73pp accuracy loss vs full reference |
 | **Compound Knockout (`--no-values --no-multi-hop --no-lexical`)** | **40.62%** (171 / 421) | 121 (28.74%) | 35.8s | Simultaneous knockout of value statistics, graph hops, and lexical match causes extreme crash rate |
-| **Ungated Refinement (`--ungated`)** | *Offloaded* | — | — | Unconditionally forced multi-turn refinement (remote Blackwell RTX 6000 sweep) |
+| **Ungated Refinement (`--ungated`)** | **64.91%** (995 / 1,533) | 28 (1.83%) | — | Unconditionally forced multi-turn refinement (`full_ablation_ungated_n1534_all`; `N=1,315` subsplit was 63.88% / 840 of 1,315) |

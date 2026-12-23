@@ -51,7 +51,7 @@ Full development benchmark evaluated using headless sandboxed Claude Code (`clau
 
 | Difficulty Class | Claude Code EX | Shipped Pipeline EX | Delta vs. Ours |
 |---|---:|---:|---:|
-| **Simple** | **51.30%** (474 / 924) | **70.59%** (653 / 925) | -19.29pp |
+| **Simple** | **51.30%** (474 / 925) | **70.59%** (653 / 925) | -19.29pp |
 | **Moderate** | **42.03%** (195 / 464) | **57.11%** (265 / 464) | -15.08pp |
 | **Challenging** | **37.93%** (55 / 145) | **51.03%** (74 / 145) | -13.10pp |
 | **Overall Dev Set** | **47.20%** (724 / 1,534) | **64.67%** (992 / 1,534) | **-17.47pp** |
@@ -82,7 +82,7 @@ Comparison of our latest compiled pipeline running across two generations of ope
 
 | Difficulty Class | Qwen2.5-Coder-32B EX | Qwen3.6-27B-FP8 EX | Generational Delta |
 |---|---:|---:|---:|
-| **Simple** | 40.69% (376 / 924) | **70.59%** (653 / 925) | **+29.90pp** |
+| **Simple** | 40.69% (376 / 925) | **70.59%** (653 / 925) | **+29.90pp** |
 | **Moderate** | 32.33% (150 / 464) | **57.11%** (265 / 464) | **+24.78pp** |
 | **Challenging** | 37.24% (54 / 145) | **51.03%** (74 / 145) | **+13.79pp** |
 | **Overall Dev Set** | **37.81%** (580 / 1,534) | **64.67%** (992 / 1,534) | **+26.86pp** |

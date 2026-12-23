@@ -202,7 +202,7 @@ Document stores do not contain flat tables or declared foreign keys. CrossDB ada
 Implemented in `crossdb/core/ir.py`, `crossdb/backends/sqlite/compiler.py`, `crossdb/backends/mongodb/compiler.py`, and `crossdb/core/pipeline.py`:
 
 ##### 1. Architectural Definition of the Typed Intermediate Representation
-The Intermediate Representation (IR) is a strictly typed abstract semantic schema that decouples high-level database operations from engine-specific dialect syntax. Rather than generating raw query strings, the language model generates structured JSON arguments conforming to Pydantic schemas:
+The Intermediate Representation (IR) is a strictly typed abstract semantic schema that decouples high-level database operations from engine-specific dialect syntax. Rather than generating raw query strings, the language model generates structured JSON arguments conforming to Pydantic schemas (see [ARCHITECTURE.md](ARCHITECTURE.md) Section 1.3 for a verified end-to-end `NL → RelationalQueryArgs → SQLite` walkthrough and expressiveness notes):
 
 ###### A. Relational Schema (`RelationalQueryArgs` in `crossdb/core/ir.py`):
 ```python

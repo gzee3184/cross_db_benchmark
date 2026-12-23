@@ -8,11 +8,11 @@ Comparison across external SOTA paradigms and the unified CrossDB pipeline evalu
 |---|---:|---:|---:|---:|---:|---|
 | **DAIL-MQL** (ICDE'24 adapt.) | **5.29%** (64 / 1,210) | 0.0604 | 28.56s | ~9.6 hours | 2,460 tokens | Direct single-turn synthesis; severe document schema mismatch |
 | **DIN-MQL** (NeurIPS'23 adapt.) | **5.21%** (63 / 1,210) | 0.0575 | 39.62s | ~13.3 hours | 4,518 tokens | 4-stage decomposed reasoning; procedural array unwind errors |
-| **SQL Pivot** (Relational sketch) | **9.50%** (115 / 1,210) | 0.0691 | 4.8s | ~1.6 hours | Context cap* | Relational SQL bottleneck; 771 queries exceeded context cap |
-| **MAC-MQL** (COLING'24 adapt.) | **15.04%** (182 / 1,210) | 0.1650 | 78.7s | ~26.4 hours | 6,765 tokens | Multi-agent reasoning overhead; cascading intermediate stage errors |
+| **SQL Pivot** (Relational sketch) | **9.50%** (115 / 1,210) | 0.0691 | 4.8s | ~9.3 hours | 16.9M total | Relational SQL bottleneck; 771 queries exceeded context cap |
+| **MAC-MQL** (COLING'24 adapt.) | **15.04%** (182 / 1,210) | 0.0323 | 78.74s | ~26.4 hours | 6,765 tokens | Multi-agent reasoning overhead; 181 crashes, strict EVM 2.89% |
 | **Ours (`claude-haiku-5-5`)** | **18.68%** (226 / 1,210) | 0.1971 | 15.65s | ~5.3 hours | 3,796 tokens (+5,579 cache) | `crossdb` document runner scored via official `tend_metrics` (86.1% coll match, \$25.01 total) |
 | **Ours** (CrossDB TEND) | **32.23%** (390 / 1,210) | **0.3290** | 21.7s | ~7.3 hours | 7,664 tokens | High-throughput dual-candidate compiled pipeline with execution gate |
-| **SAG** (Official Reference) | **37.36%** (452 / 1,210) | **0.3800** | 22.0s | ~7.4 hours | 7,136 tokens | Native NoSQL schema grounding preserving document nesting |
+| **SAG** (Official Reference) | **37.36%** (452 / 1,210) | **0.3789** | 22.0s | ~7.4 hours | 7,136 tokens | Native NoSQL schema grounding preserving document nesting |
 
 *\*SQL Pivot suffered 771 context overflow aborts where the relational schema and sketch expansion exceeded the 8k context window.*
 
